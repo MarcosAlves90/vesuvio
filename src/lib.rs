@@ -273,7 +273,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("history");
         let mut h = History::default();
-        assert!(h.push(1, "Olá".as_bytes()));
+        assert!(h.push(1, "Hello ☕".as_bytes()));
         assert!(h.push(2, b"\x89PNG\r\n\x1a\nexample"));
         h.write(&p).unwrap();
         let x = History::read(&p).unwrap();

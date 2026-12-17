@@ -1,16 +1,20 @@
 # Vesuvio
 
-Gerenciador local da área de transferência para macOS. O núcleo em Rust guarda, limita, deduplica e serializa o histórico. Uma interface nativa em Swift/AppKit integra barra de menus, busca, teclado e a área de transferência. Não utiliza bibliotecas de terceiros nem renderiza HTML.
+A local clipboard history manager for macOS. Its Rust core limits, deduplicates, and serializes clipboard history. A native Swift/AppKit interface provides the menu bar popup, search, and keyboard controls. Vesuvio uses no third-party libraries and does not render HTML.
 
-## Usar
+## Use Vesuvio
 
-- Abra **Vesuvio.app**. Depois copie um texto ou uma imagem; não captura retroativamente o item que já estava na área de transferência quando o app abriu.
-- Abra o histórico pelo ícone de prancheta ou por **Control + Option + Command + V**. O painel compacto fecha ao perder foco ou com Esc. Filtre pelo texto ou formato da imagem, use ↑/↓ para navegar e Enter, clique ou ⌘1–9 para copiar. Use ⋯ (ou clique direito no ícone) para as opções. A colagem continua sendo feita no app de destino.
-- Imagens PNG, JPEG, TIFF e HEIC diretamente copiadas são restauradas no formato original; a prévia exibe o primeiro quadro com tamanho reduzido. Um link, arquivo selecionado no Finder ou HTML com uma referência a imagem não é tratado como imagem.
-- O histórico fica em memória por padrão, com até 100 itens e 48 MiB. Itens ocultos/transitórios identificados pelos apps de origem são ignorados, mas isso não detecta todo texto sensível. Você pode pausar a captura no menu.
-- Para persistir entre sessões, ative **Guardar histórico no Mac**. O arquivo tem acesso restrito ao usuário, mas não é criptografado pelo Vesuvio. Desligar a opção para novas gravações não apaga o arquivo existente.
-- Não altera o Maccy, não importa o histórico dele e não inicia com o Mac automaticamente.
+- Open **Vesuvio.app**, then copy text or an image. Vesuvio does not collect whatever was already on the clipboard when it started.
+- Open the history from the clipboard icon in the menu bar or press **Control + Option + Command + V**. Search by text or image format, use the arrow keys to navigate, and press Return, click an item, or use Command + 1–9 to copy it. Paste in the destination app as usual. The popup closes when it loses focus or you press Escape. Open options from the ellipsis button or by right-clicking the menu bar icon.
+- Copied PNG, JPEG, TIFF, and HEIC images retain their original bytes. The preview shows a downscaled first frame. A link, a file selected in Finder, or an HTML image reference is not treated as image data.
+- History stays in memory by default, up to 100 items and 48 MiB. Vesuvio skips clipboard items marked as concealed or transient, but does not detect all sensitive text. Use **Pause Capture** to stop collecting new items.
+- To keep history across sessions, enable **Save History on This Mac**. The file is restricted to the current user, but Vesuvio does not encrypt it. Turning this setting off stops future saves without deleting the existing file.
+- Vesuvio does not change Maccy or import its history. It does not start automatically at login.
 
-## Compilar e testar
+## Build and test
 
-Execute `./build.sh` em um Mac com Rust e as ferramentas de linha de comando da Apple. O script produz um app assinado localmente, sem distribuição ou notarização. Rode `Vesuvio.app/Contents/MacOS/Vesuvio --self-test` em uma sessão gráfica para testar painel, busca, prévia e ida e volta no pasteboard de teste privado. `--demo` usa conteúdo fictício e não acessa a área de transferência geral.
+Run `./build.sh` on a Mac with Rust and the Apple Command Line Tools. The script builds a locally signed app without notarizing or distributing it. In a graphical session, run `Vesuvio.app/Contents/MacOS/Vesuvio --self-test` from the build output to test the popup, search, image preview, and round-trips on a private test pasteboard. The `--demo` option uses sample content and does not access the general clipboard.
+
+## Contributing
+
+Sign every Git commit with a signing key registered to your GitHub account. Use your personal GitHub identity in this repository.

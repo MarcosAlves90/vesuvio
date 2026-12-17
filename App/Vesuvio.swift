@@ -101,7 +101,7 @@ private class Engine {
     }
     private func save() -> String? {
         guard let disk, !readFailed else {return nil}
-        return path(disk, save: true) == 0 ? nil : "Não foi possível salvar o histórico local."
+        return path(disk, save: true) == 0 ? nil : "Could not save local history."
     }
     private func changeNotice(_ message: String? = nil) {
         let rows = (0..<cc_count(core)).compactMap { i -> Row? in
@@ -113,7 +113,7 @@ private class Engine {
                 return Row(id:id,kind:k,title:title,search:content)
             }
             let format = kindTypes.first(where: {$0.0 == k})?.2 ?? "local"
-            let title = "Imagem \(format) · \(ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file))"
+            let title = "Image \(format) · \(ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file))"
             return Row(id:id,kind:k,title:title,search:title)
         }
         DispatchQueue.main.async { self.changed?(rows, message) }
@@ -121,7 +121,7 @@ private class Engine {
     func start(keep: Bool) {
         queue.async {
             if self.demo {
-                _ = self.push(Capture(kind:1, data:Data("Exemplo de texto no Vesuvio".utf8)))
+                _ = self.push(Capture(kind:1, data:Data("Sample text in Vesuvio".utf8)))
                 _ = self.push(Capture(kind:2, data:fixturePNG()))
                 self.changeNotice()
                 return
@@ -132,8 +132,8 @@ private class Engine {
                 if let url = try? self.directory() {
                     self.disk = url
                     self.readFailed = self.path(url, save:false) < 0
-                    if self.readFailed { self.changeNotice("O arquivo existente não foi sobrescrito."); return }
-                } else { self.changeNotice("Não foi possível abrir a pasta do histórico."); return }
+                    if self.readFailed { self.changeNotice("The existing file was not overwritten."); return }
+                } else { self.changeNotice("Could not open the history folder."); return }
             }
             self.changeNotice()
         }
@@ -150,12 +150,12 @@ private class Engine {
                     // Preserve an earlier saved store; never silently replace it on opt-in.
                     self.disk = url
                     self.readFailed = FileManager.default.fileExists(atPath:url.path)
-                    if self.readFailed {self.changeNotice("Histórico anterior preservado. Reabra o Vesuvio para usá-lo.");return}
+                    if self.readFailed {self.changeNotice("Previous history was preserved. Reopen Vesuvio to use it.");return}
                     self.changeNotice(self.save())
-                } catch {self.changeNotice("Não foi possível abrir a pasta do histórico.")}
+                } catch {self.changeNotice("Could not open the history folder.")}
             } else {
                 self.disk = nil
-                self.changeNotice("Histórico em memória. O arquivo anterior não foi apagado.")
+                self.changeNotice("History is stored in memory. The previous file was not deleted.")
             }
         }
     }
@@ -296,19 +296,19 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         let item=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
         item.button?.image=NSImage(systemSymbolName:"clipboard",accessibilityDescription:"Vesuvio")
         item.button?.image?.isTemplate=true
-        item.button?.toolTip="Vesuvio · histórico da área de transferência"
-        item.button?.setAccessibilityLabel("Abrir histórico do Vesuvio")
+        item.button?.toolTip="Vesuvio · Clipboard History"
+        item.button?.setAccessibilityLabel("Open Vesuvio clipboard history")
         item.button?.target=self
         item.button?.action=#selector(statusPressed)
         item.button?.sendAction(on:[.leftMouseUp,.rightMouseUp])
         item.autosaveName = "Vesuvio-Menu"
         let menu = NSMenu()
-        menu.addItem(withTitle:"Abrir histórico",action:#selector(open),keyEquivalent:"").target = self
-        let p=menu.addItem(withTitle:"Pausar captura",action:#selector(togglePause),keyEquivalent:""); p.target=self; pauseItem=p
-        let k=menu.addItem(withTitle:"Guardar histórico no Mac",action:#selector(toggleStore),keyEquivalent:"");k.target=self
+        menu.addItem(withTitle:"Open History",action:#selector(open),keyEquivalent:"").target = self
+        let p=menu.addItem(withTitle:"Pause Capture",action:#selector(togglePause),keyEquivalent:""); p.target=self; pauseItem=p
+        let k=menu.addItem(withTitle:"Save History on This Mac",action:#selector(toggleStore),keyEquivalent:"");k.target=self
         k.state=keep ? .on : .off;storeItem=k;k.isEnabled = !demo
         menu.addItem(.separator())
-        menu.addItem(withTitle:"Sair do Vesuvio",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        menu.addItem(withTitle:"Quit Vesuvio",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         optionsMenu=menu;status=item
         buildPanel()
         if !test {
@@ -359,11 +359,11 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
             self.copy(self.rows[n-1].id)
             return true
         }
-        search.placeholderString="Buscar no histórico"
+        search.placeholderString="Search Clipboard History"
         search.controlSize = .regular
         search.delegate=self
         search.sendsSearchStringImmediately=true
-        search.setAccessibilityLabel("Buscar no histórico")
+        search.setAccessibilityLabel("Search Clipboard History")
         table.headerView=nil
         table.rowHeight=PanelMetrics.row - 3
         table.intercellSpacing=NSSize(width:0,height:3)
@@ -373,21 +373,21 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         let column=NSTableColumn(identifier:.init("clip"));column.resizingMask = .autoresizingMask;table.addTableColumn(column)
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.target=self;table.action=#selector(copyClicked)
-        table.setAccessibilityLabel("Histórico da área de transferência")
+        table.setAccessibilityLabel("Clipboard History")
         listScroll.documentView=table
         listScroll.hasVerticalScroller=true
         listScroll.autohidesScrollers=true
         listScroll.drawsBackground=false
         listScroll.borderType = .noBorder
         preview.imageScaling = .scaleProportionallyDown
-        preview.setAccessibilityLabel("Prévia da imagem selecionada")
+        preview.setAccessibilityLabel("Preview of the selected image")
         preview.isHidden=true
         footer.textColor = .secondaryLabelColor;footer.font = .systemFont(ofSize:12)
         footer.lineBreakMode = .byTruncatingTail
-        let gear=NSButton(image:NSImage(systemSymbolName:"ellipsis.circle",accessibilityDescription:"Opções do Vesuvio")!,target:self,action:#selector(optionsPressed(_:)))
+        let gear=NSButton(image:NSImage(systemSymbolName:"ellipsis.circle",accessibilityDescription:"Vesuvio Options")!,target:self,action:#selector(optionsPressed(_:)))
         gear.isBordered=false
-        gear.setAccessibilityLabel("Opções do Vesuvio")
-        gear.toolTip="Opções"
+        gear.setAccessibilityLabel("Vesuvio Options")
+        gear.toolTip="Options"
         gear.widthAnchor.constraint(equalToConstant:22).isActive=true
         optionButton=gear
         let bar=NSStackView(views:[footer,gear]);bar.orientation = .horizontal;bar.alignment = .centerY
@@ -446,15 +446,15 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         paused.toggle()
         pauseItem?.state = paused ? .on : .off
         engine.setPaused(paused)
-        footer.stringValue = paused ? "Captura pausada." : "Captura ativa."
+        footer.stringValue = paused ? "Capture paused." : "Capture active."
     }
     @objc private func toggleStore() {
         if !keep {
             let alert=NSAlert()
-            alert.messageText="Guardar histórico no Mac?"
-            alert.informativeText="O arquivo local não é criptografado pelo Vesuvio. Não use esta opção se copiar material sensível. É possível desligar novas gravações sem apagar o arquivo."
-            alert.addButton(withTitle:"Guardar")
-            alert.addButton(withTitle:"Cancelar")
+            alert.messageText="Save History on This Mac?"
+            alert.informativeText="Vesuvio does not encrypt the local file. Do not enable this if you copy sensitive material. Turning this setting off stops future saves but does not delete the existing file."
+            alert.addButton(withTitle:"Save")
+            alert.addButton(withTitle:"Cancel")
             guard alert.runModal() == .alertFirstButtonReturn else {return}
         }
         keep.toggle()
@@ -506,7 +506,7 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
             let index = current.flatMap{ id in rows.firstIndex(where: {$0.id==id}) } ?? 0
             table.selectRowIndexes(IndexSet(integer:index),byExtendingSelection:false)
         }
-        footer.stringValue = rows.isEmpty ? (query.isEmpty ? "Copie texto ou imagem para começar." : "Nenhum resultado.") : "↵ Copiar   ·   ⌘1–9 Atalhos"
+        footer.stringValue = rows.isEmpty ? (query.isEmpty ? "Copy text or an image to get started." : "No results.") : "↵ Copy   ·   ⌘1–9 Shortcuts"
         updatePreview()
         resizePopup()
     }
@@ -534,7 +534,7 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
     }
     private func copy(_ id:UInt64) {
         engine.copy(id){ ok in
-            if ok {self.panel.orderOut(nil)} else {self.footer.stringValue="Não foi possível copiar este item."}
+            if ok {self.panel.orderOut(nil)} else {self.footer.stringValue="Could not copy this item."}
         }
     }
     func numberOfRows(in tableView:NSTableView)->Int {rows.count}
@@ -576,7 +576,7 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         let html=NSPasteboard.PasteboardType.html
         var read=[NSPasteboard.PasteboardType]()
         precondition(selectClip(types:[html]){read.append($0);return Data("<img src=https://example.invalid>".utf8)} == nil && read.isEmpty)
-        precondition(selectClip(types:[.string,.init("org.nspasteboard.ConcealedType")]){read.append($0);return Data("privado".utf8)} == nil && read.isEmpty)
+        precondition(selectClip(types:[.string,.init("org.nspasteboard.ConcealedType")]){read.append($0);return Data("private".utf8)} == nil && read.isEmpty)
         precondition(selectClip(types:[.png]){_ in Data("fake".utf8)} == nil)
         let board=NSPasteboard.withUniqueName()
         for (kind, type, name) in kindTypes {
@@ -591,6 +591,10 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         precondition(readBoard(board)?.data == Data(literal.utf8))
         board.releaseGlobally()
         precondition(status?.button?.image != nil && rows.count == 2 && rows.first?.kind == 2)
+        precondition(search.placeholderString == "Search Clipboard History")
+        precondition(optionsMenu?.items.compactMap { $0.isSeparatorItem ? nil : $0.title } ==
+                     ["Open History", "Pause Capture", "Save History on This Mac", "Quit Vesuvio"])
+        precondition(rows.first?.title.hasPrefix("Image PNG") == true)
         search.stringValue="Vesuvio";filter()
         precondition(rows.count == 1 && rows[0].kind == 1)
         search.stringValue="";filter()
@@ -612,7 +616,7 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         engine.preview(rows[0].id){ image in
             precondition(image?.width==12 && image?.height==8)
             self.panel.orderOut(nil)
-            print("PASS: menu/status, popup compacto e limitado à tela, busca, setas, imagem local e prévia, ida/volta PNG, JPEG, TIFF, HEIC e texto, HTML e sigilo descartados; clipboard geral intocado.")
+            print("PASS: status menu, screen-bounded popup, search, keyboard navigation, image preview, and PNG, JPEG, TIFF, HEIC and text round-trips. HTML and concealed clips were skipped; the general clipboard was untouched.")
             fflush(stdout);exit(0)
         }
     }
