@@ -1,3 +1,5 @@
+<img src="assets/vesuvio.svg" width="112" height="112" alt="Vesuvio volcano icon" />
+
 # Vesuvio
 
 Vesuvio is a macOS menu bar app for retrieving recently copied text and images. Open the history, search for an item, and copy it back to the clipboard without leaving your workflow. History stays in memory unless you choose to save it on your Mac.

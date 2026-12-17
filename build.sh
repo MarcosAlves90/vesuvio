@@ -8,7 +8,8 @@ cargo test --offline
 cargo build --offline --release
 build="$(mktemp -d "${TMPDIR:-/tmp}/vesuvio-stage.XXXXXXXX")"
 bundle="$build/Vesuvio.app"
-mkdir -p "$bundle/Contents/MacOS"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+cp App/Resources/Vesuvio.icns App/Resources/MenuVolcano*.png "$bundle/Contents/Resources/"
 cp App/Info.plist "$bundle/Contents/Info.plist"
 swiftc -swift-version 5 -O -import-objc-header App/Core.h App/Vesuvio.swift \
     -framework AppKit -framework Carbon -framework ImageIO -framework UniformTypeIdentifiers \

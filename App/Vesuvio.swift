@@ -3,6 +3,21 @@ import Carbon
 import ImageIO
 import UniformTypeIdentifiers
 
+private func volcanoMenuImage() -> NSImage? {
+    let size = NSSize(width:18,height:18)
+    let template = NSImage(size:size)
+    for name in ["MenuVolcano", "MenuVolcano@2x"] {
+        guard let url=Bundle.main.url(forResource:name,withExtension:"png"),
+              let bytes=try? Data(contentsOf:url),
+              let rep=NSBitmapImageRep(data:bytes) else {return nil}
+        rep.size=size
+        template.addRepresentation(rep)
+    }
+    template.isTemplate=true
+    template.accessibilityDescription="Vesuvio"
+    return template
+}
+
 private let limitImage = 12 * 1024 * 1024
 private let limitText = 64 * 1024
 private let kindTypes: [(UInt8, NSPasteboard.PasteboardType, String)] = [
@@ -529,7 +544,7 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         let item=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
-        item.button?.image=NSImage(systemSymbolName:"clipboard",accessibilityDescription:"Vesuvio")
+        item.button?.image=volcanoMenuImage() ?? NSImage(systemSymbolName:"clipboard",accessibilityDescription:"Vesuvio")
         item.button?.image?.isTemplate=true
         item.button?.toolTip="Vesuvio · Clipboard History"
         item.button?.setAccessibilityLabel("Open Vesuvio clipboard history")
@@ -923,7 +938,11 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         precondition(writeBoard(board,clip:Capture(kind:1,data:Data(literal.utf8))))
         precondition(readBoard(board)?.data == Data(literal.utf8))
         board.releaseGlobally()
-        precondition(status?.button?.image != nil && rows.count == 2 && rows.first?.kind == 2)
+        let icon=status?.button?.image
+        precondition(icon?.isTemplate == true && icon?.size == NSSize(width:18,height:18))
+        precondition(icon?.representations.map(\.pixelsWide).sorted() == [18,36])
+        precondition(Bundle.main.url(forResource:"Vesuvio",withExtension:"icns") != nil)
+        precondition(rows.count == 2 && rows.first?.kind == 2)
         precondition(search.placeholderString == "Search Clipboard History")
         precondition(optionsMenu?.items.compactMap { $0.isSeparatorItem ? nil : $0.title } ==
                      ["Open History", "Pause Capture", "Save History on This Mac", "Quit Vesuvio"])
