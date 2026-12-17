@@ -24,10 +24,12 @@ Open the app, then copy some text or an image to start a history. Vesuvio does n
 | Filter | Type part of the text or an image format such as `PNG` |
 | Navigate results | Press **Up Arrow** or **Down Arrow** |
 | Copy a result | Click it, press **Return** on the selected row, or press **Command + 1–9** |
+| Preview an item | Hover over a row briefly to show its preview. Scroll long text inside the preview. |
+| Keep the preview open | Click the pin beside the options button. The preference is remembered next time. |
 | Close the panel | Press **Escape** or click outside |
 | Open settings | Click the ellipsis in the panel or right-click the menu bar icon |
 
-Copying a result puts it back on the clipboard. Paste it in the destination app as usual; Vesuvio does not send keystrokes to other apps.
+The preview appears beside the list when there is room, or below it on narrower displays. Hovering does not copy anything. Copying a result puts it back on the clipboard. Paste it in the destination app as usual; Vesuvio does not send keystrokes to other apps.
 
 Vesuvio captures plain text and directly copied **PNG, JPEG, TIFF, and HEIC** images. Image previews are downscaled, but copying an image back restores its original bytes. Vesuvio does not open files or fetch image URLs. If an app provides both rich text and a plain-text representation, Vesuvio can save the plain text, not the formatting. It handles only the first item in a multi-item clipboard.
 

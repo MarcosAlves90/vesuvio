@@ -81,7 +81,14 @@ private class Engine {
     private var readFailed = false
     private var paused = false
     var changed: (([Row], String?) -> Void)?
-    init(demo: Bool) { self.demo = demo }
+    static let sampleText = "Sample text in Vesuvio\n\n" +
+        Array(repeating: "Keep a draft, a code snippet, or a reference close at hand. This is sample content, not your clipboard.", count: 14)
+            .joined(separator: "\n\n")
+
+    init(demo: Bool, testBoard: NSPasteboard?) {
+        self.demo = demo
+        self.board = testBoard
+    }
     deinit { cc_free(core) }
     private func push(_ clip: Capture) -> Bool {
         clip.data.withUnsafeBytes { cc_push(core, clip.kind, $0.baseAddress?.assumingMemoryBound(to: UInt8.self), clip.data.count) }
@@ -121,8 +128,8 @@ private class Engine {
     func start(keep: Bool) {
         queue.async {
             if self.demo {
-                _ = self.push(Capture(kind:1, data:Data("Sample text in Vesuvio".utf8)))
-                _ = self.push(Capture(kind:2, data:fixturePNG()))
+                _ = self.push(Capture(kind:1, data:Data(Self.sampleText.utf8)))
+                _ = self.push(Capture(kind:2, data:fixtureImage(UTType.png.identifier, width:560, height:360)))
                 self.changeNotice()
                 return
             }
@@ -190,7 +197,7 @@ private class Engine {
                 CGImageSourceCreateThumbnailAtIndex(source, 0, [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 380,
+                    kCGImageSourceThumbnailMaxPixelSize: 760,
                     kCGImageSourceShouldCacheImmediately: true
                 ] as CFDictionary)
             }
@@ -205,19 +212,41 @@ private func fixtureImage(_ type: String, width: Int = 64, height: Int = 64) -> 
                         bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.setFillColor(red:0.92,green:0.30,blue:0.17,alpha:1)
     ctx.fill(CGRect(x:0,y:0,width:width,height:height))
+    ctx.setFillColor(red:0.97,green:0.68,blue:0.29,alpha:1)
+    ctx.fillEllipse(in:CGRect(x:Double(width)*0.54,y:Double(height)*0.48,
+                             width:Double(height)*0.34,height:Double(height)*0.34))
+    ctx.setFillColor(red:0.30,green:0.15,blue:0.22,alpha:1)
+    ctx.move(to:CGPoint(x:0,y:0))
+    ctx.addLine(to:CGPoint(x:Double(width)*0.4,y:Double(height)*0.66))
+    ctx.addLine(to:CGPoint(x:Double(width)*0.72,y:Double(height)*0.2))
+    ctx.addLine(to:CGPoint(x:Double(width),y:Double(height)*0.55))
+    ctx.addLine(to:CGPoint(x:Double(width),y:0))
+    ctx.closePath()
+    ctx.fillPath()
     let destination = CGImageDestinationCreateWithData(result, type as CFString, 1, nil)!
     CGImageDestinationAddImage(destination,ctx.makeImage()!,nil)
     precondition(CGImageDestinationFinalize(destination))
     return result as Data
 }
-private func fixturePNG() -> Data { fixtureImage(UTType.png.identifier, width:12, height:8) }
 
 private enum PanelMetrics {
     static let width: CGFloat = 480
     static let row: CGFloat = 32
     static let maxRows: CGFloat = 10
     static let minRows: CGFloat = 3
-    static let preview: CGFloat = 160
+    static let previewWidth: CGFloat = 304
+    static let previewGap: CGFloat = 12
+    static let previewMinHeight: CGFloat = 340
+    static let hoverDelay: TimeInterval = 0.4
+
+    static var expandedWidth: CGFloat { width + previewGap + previewWidth }
+
+    static func previewLayout(visible: Bool, compact: NSRect, screen: NSRect) -> PreviewLayout {
+        guard visible else {return .hidden}
+        guard screen.width >= expandedWidth + 14 else {return .below}
+        return screen.maxX - compact.maxX < previewWidth + previewGap + 7 &&
+            compact.minX - screen.minX > screen.maxX - compact.maxX ? .left : .right
+    }
     static let top: CGFloat = 11
     static let bottom: CGFloat = 9
     static let inset: CGFloat = 12
@@ -228,6 +257,201 @@ private enum PanelMetrics {
     static func listHeight(count: Int, available: CGFloat) -> CGFloat {
         let desired = max(minRows, min(CGFloat(count), maxRows)) * row + 3
         return max(17, min(desired, available))
+    }
+}
+
+private enum PreviewLayout { case hidden, left, right, below }
+
+// The outer panes have explicit geometry; their controls still use Auto Layout.
+// This prevents stale stack constraints when the same sidebar switches sides or moves below.
+private final class PopupLayout: NSView {
+    var mode: PreviewLayout = .hidden
+    var belowHeight: CGFloat = 0
+    var list: NSView?
+    var detail: NSView?
+
+    override func layout() {
+        super.layout()
+        let w=bounds.width,h=bounds.height,gap=PanelMetrics.previewGap
+        switch mode {
+        case .hidden:
+            list?.frame=bounds
+        case .left,.right:
+            let detailWidth=min(PanelMetrics.previewWidth,max(0,w-gap))
+            let listWidth=max(0,w-detailWidth-gap)
+            let left=mode == .left
+            list?.frame=NSRect(x:left ? detailWidth+gap : 0,y:0,width:listWidth,height:h)
+            detail?.frame=NSRect(x:left ? 0 : listWidth+gap,y:0,width:detailWidth,height:h)
+        case .below:
+            let detailHeight=min(belowHeight,max(0,h-gap))
+            list?.frame=NSRect(x:0,y:detailHeight+gap,width:w,height:max(0,h-detailHeight-gap))
+            detail?.frame=NSRect(x:0,y:0,width:w,height:detailHeight)
+        }
+    }
+}
+
+private final class ClipRowView: NSTableRowView {
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+
+    override func drawSelection(in dirtyRect:NSRect) {
+        guard isSelected else{return}
+        let highlight=NSBezierPath(roundedRect:bounds.insetBy(dx:1,dy:0.5),xRadius:7,yRadius:7)
+        NSColor.controlAccentColor.withAlphaComponent(0.23).setFill()
+        highlight.fill()
+        NSColor.controlAccentColor.withAlphaComponent(0.55).setStroke()
+        highlight.stroke()
+    }
+}
+
+private final class ClipTable: NSTableView {
+    var hover: ((Int?) -> Void)?
+    var prepareActivation: ((Int) -> (() -> Void)?)?
+    private var pressed: (row:Int, copy:() -> Void)?
+    private var hoverArea: NSTrackingArea?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect:.zero,
+            options:[.inVisibleRect,.activeInKeyWindow,.mouseEnteredAndExited,.mouseMoved], owner:self)
+        addTrackingArea(area)
+        hoverArea=area
+    }
+
+    private func rowAt(_ event: NSEvent) -> Int {
+        row(at:convert(event.locationInWindow,from:nil))
+    }
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with:event) }
+    override func mouseMoved(with event: NSEvent) {
+        let row=rowAt(event)
+        hover?(row >= 0 ? row : nil)
+    }
+    override func mouseExited(with event: NSEvent) { hover?(nil) }
+    override func scrollWheel(with event: NSEvent) {
+        hover?(nil)
+        super.scrollWheel(with:event)
+    }
+    override func mouseDown(with event: NSEvent) {
+        let row=rowAt(event)
+        pressed=nil
+        guard row >= 0,let copy=prepareActivation?(row) else {super.mouseDown(with:event);return}
+        // Keep the original item's identity even if the history refreshes before mouse-up.
+        pressed=(row,copy)
+        selectRowIndexes(IndexSet(integer:row),byExtendingSelection:false)
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard let pressed else {super.mouseUp(with:event);return}
+        self.pressed=nil
+        if rowAt(event)==pressed.row,visibleRect.contains(convert(event.locationInWindow,from:nil)) {
+            pressed.copy()
+        }
+    }
+}
+
+private final class ClipPreview: NSView {
+    let title=NSTextField(labelWithString:"Preview")
+    let text=NSTextView()
+    let scroll=NSScrollView()
+    let image=NSImageView()
+    private let empty=NSTextField(wrappingLabelWithString:"Select an item to preview it.")
+    private var shown: NSView?
+
+    init() {
+        super.init(frame:.zero)
+        wantsLayer=true
+        layer?.cornerRadius=8
+        drawBackground()
+        title.font = .systemFont(ofSize:12,weight:.semibold)
+        title.textColor = .secondaryLabelColor
+        title.lineBreakMode = .byTruncatingTail
+        text.isEditable=false
+        text.isSelectable=true
+        text.isRichText=false
+        text.drawsBackground=false
+        text.font = .systemFont(ofSize:13)
+        text.textColor = .labelColor
+        text.textContainerInset=NSSize(width:0,height:2)
+        text.textContainer?.lineFragmentPadding=0
+        text.textContainer?.widthTracksTextView=true
+        text.autoresizingMask=[.width]
+        text.isVerticallyResizable=true
+        text.maxSize=NSSize(width:CGFloat.greatestFiniteMagnitude,height:CGFloat.greatestFiniteMagnitude)
+        text.setAccessibilityLabel("Full clipboard text")
+        scroll.documentView=text
+        scroll.hasVerticalScroller=true
+        scroll.autohidesScrollers=true
+        scroll.drawsBackground=false
+        image.imageScaling = .scaleProportionallyUpOrDown
+        image.imageAlignment = .alignCenter
+        image.setContentCompressionResistancePriority(.defaultLow,for:.vertical)
+        image.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
+        image.setAccessibilityLabel("Clipboard image preview")
+        empty.textColor = .secondaryLabelColor
+        for view in [title,scroll,image,empty] {
+            view.translatesAutoresizingMaskIntoConstraints=false
+            addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            title.heightAnchor.constraint(equalToConstant:17),
+            title.topAnchor.constraint(equalTo:topAnchor,constant:12),
+            title.leadingAnchor.constraint(equalTo:leadingAnchor,constant:12),
+            title.trailingAnchor.constraint(equalTo:trailingAnchor,constant:-12),
+            empty.topAnchor.constraint(equalTo:title.bottomAnchor,constant:10),
+            empty.leadingAnchor.constraint(equalTo:title.leadingAnchor),
+            empty.trailingAnchor.constraint(equalTo:title.trailingAnchor)
+        ])
+        for view in [scroll,image] {
+            NSLayoutConstraint.activate([
+                view.leadingAnchor.constraint(equalTo:title.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo:title.trailingAnchor),
+                view.topAnchor.constraint(equalTo:title.bottomAnchor,constant:8),
+                view.bottomAnchor.constraint(equalTo:bottomAnchor,constant:-12)
+            ])
+        }
+        showEmpty()
+    }
+
+    required init?(coder:NSCoder) { fatalError("init(coder:) is not supported") }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        drawBackground()
+    }
+    private func drawBackground() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor=NSColor.labelColor.withAlphaComponent(0.055).cgColor
+        }
+    }
+    private func show(_ view:NSView) {
+        if shown !== view {
+            shown?.isHidden=true
+            scroll.isHidden = view !== scroll
+            image.isHidden = view !== image
+            empty.isHidden = view !== empty
+            shown=view
+        }
+    }
+    func showEmpty(_ message:String = "Select an item to preview it.", title heading:String = "Preview") {
+        title.stringValue=heading
+        text.string=""
+        image.image=nil
+        empty.stringValue=message
+        show(empty)
+    }
+    func showText(_ value:String) {
+        title.stringValue="Text Preview"
+        image.image=nil
+        text.string=value
+        show(scroll)
+        scroll.contentView.scroll(to:.zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+    func showImage(_ value:CGImage?, title heading:String) {
+        guard let value else {showEmpty("Preview unavailable.",title:heading);return}
+        title.stringValue=heading
+        image.image=NSImage(cgImage:value,size:.zero)
+        show(image)
     }
 }
 
@@ -271,11 +495,19 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
     private var shortcutAvailable = false
     private var handler: EventHandlerRef?
     private var timer: Timer?
-    private var selectedImage: UInt64?
-    private let panel = Window(contentRect:NSRect(x:0,y:0,width:PanelMetrics.width,height:310),styleMask:[.borderless],backing:.buffered,defer:false)
+    private let testBoard: NSPasteboard?
+    private var previewPinned: Bool
+    private var previewRevealed=false
+    private var hoveredID: UInt64?
+    private var renderedID: UInt64?
+    private var hoverTimer: Timer?
+    private var pinButton: NSButton?
+    private let layout=PopupLayout()
+    private let listPane=NSStackView()
+    private let panel = Window(contentRect:NSRect(x:0,y:0,width:PanelMetrics.width,height:310),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
     private let search = NSSearchField()
-    private let table = NSTableView()
-    private let preview = NSImageView()
+    private let table = ClipTable()
+    private let preview = ClipPreview()
     private let listScroll = NSScrollView()
     private var listHeight: NSLayoutConstraint?
     private let footer = NSTextField(labelWithString:"")
@@ -288,7 +520,10 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
     init(demo: Bool, test: Bool) {
         self.demo=demo; self.test=test
         keep = !demo && UserDefaults.standard.bool(forKey:"keepHistory")
-        engine=Engine(demo:demo)
+        previewPinned = !demo && UserDefaults.standard.bool(forKey:"pinPreview")
+        let testBoard = test ? NSPasteboard.withUniqueName() : nil
+        self.testBoard=testBoard
+        engine=Engine(demo:demo,testBoard:testBoard)
         super.init()
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -344,9 +579,14 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
     }
     private func buildPanel() {
         panel.title="Vesuvio"
+        if test,let appearance=ProcessInfo.processInfo.environment["VESUVIO_TEST_APPEARANCE"] {
+            panel.appearance=NSAppearance(named:appearance == "light" ? .aqua : .darkAqua)
+        }
         panel.isReleasedWhenClosed=false
         panel.isFloatingPanel=true
         panel.hidesOnDeactivate=false
+        panel.becomesKeyOnlyIfNeeded=false
+        panel.acceptsMouseMovedEvents=true
         panel.isMovable=false
         panel.isOpaque=false
         panel.backgroundColor = .clear
@@ -372,6 +612,12 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         table.delegate=self;table.dataSource=self
         let column=NSTableColumn(identifier:.init("clip"));column.resizingMask = .autoresizingMask;table.addTableColumn(column)
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.hover={ [weak self] row in self?.hover(row) }
+        table.prepareActivation={ [weak self] row in
+            guard let self,self.rows.indices.contains(row) else{return nil}
+            let id=self.rows[row].id
+            return { [weak self] in self?.copy(id) }
+        }
         table.target=self;table.action=#selector(copyClicked)
         table.setAccessibilityLabel("Clipboard History")
         listScroll.documentView=table
@@ -379,9 +625,6 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         listScroll.autohidesScrollers=true
         listScroll.drawsBackground=false
         listScroll.borderType = .noBorder
-        preview.imageScaling = .scaleProportionallyDown
-        preview.setAccessibilityLabel("Preview of the selected image")
-        preview.isHidden=true
         footer.textColor = .secondaryLabelColor;footer.font = .systemFont(ofSize:12)
         footer.lineBreakMode = .byTruncatingTail
         let gear=NSButton(image:NSImage(systemSymbolName:"ellipsis.circle",accessibilityDescription:"Vesuvio Options")!,target:self,action:#selector(optionsPressed(_:)))
@@ -390,13 +633,29 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         gear.toolTip="Options"
         gear.widthAnchor.constraint(equalToConstant:22).isActive=true
         optionButton=gear
-        let bar=NSStackView(views:[footer,gear]);bar.orientation = .horizontal;bar.alignment = .centerY
+        let pin=NSButton(image:NSImage(systemSymbolName:"pin",accessibilityDescription:nil)!,
+                         target:self,action:#selector(togglePreviewPin))
+        pin.isBordered=false
+        pin.widthAnchor.constraint(equalToConstant:24).isActive=true
+        pinButton=pin
+        updatePinButton()
+        let bar=NSStackView(views:[footer,pin,gear])
+        bar.orientation = .horizontal
+        bar.alignment = .centerY
+        bar.distribution = .fill
+        bar.spacing=8
         footer.setContentHuggingPriority(.defaultLow,for:.horizontal)
         let divider=NSBox();divider.boxType = .separator
         divider.heightAnchor.constraint(equalToConstant:1).isActive=true
-        let stack=NSStackView(views:[search,listScroll,preview,divider,bar]);stack.orientation = .vertical
-        stack.alignment = .width; stack.spacing=PanelMetrics.gap
-        stack.detachesHiddenViews=true
+        for view in [search,listScroll,divider,bar] {listPane.addArrangedSubview(view)}
+        listPane.orientation = .vertical
+        listPane.alignment = .width
+        listPane.spacing = PanelMetrics.gap
+        layout.list=listPane
+        layout.detail=preview
+        layout.addSubview(listPane)
+        layout.addSubview(preview)
+        preview.isHidden=true
         let effect=NSVisualEffectView()
         effect.material = .popover
         effect.blendingMode = .behindWindow
@@ -406,17 +665,16 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         effect.layer?.masksToBounds=true
         effect.layer?.borderColor=NSColor.separatorColor.withAlphaComponent(0.5).cgColor
         effect.layer?.borderWidth=1
-        effect.addSubview(stack)
-        stack.translatesAutoresizingMaskIntoConstraints=false
+        effect.addSubview(layout)
+        layout.translatesAutoresizingMaskIntoConstraints=false
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo:effect.leadingAnchor,constant:PanelMetrics.inset),
-            stack.trailingAnchor.constraint(equalTo:effect.trailingAnchor,constant:-PanelMetrics.inset),
-            stack.topAnchor.constraint(equalTo:effect.topAnchor,constant:PanelMetrics.top),
-            stack.bottomAnchor.constraint(equalTo:effect.bottomAnchor,constant:-PanelMetrics.bottom),
+            layout.leadingAnchor.constraint(equalTo:effect.leadingAnchor,constant:PanelMetrics.inset),
+            layout.trailingAnchor.constraint(equalTo:effect.trailingAnchor,constant:-PanelMetrics.inset),
+            layout.topAnchor.constraint(equalTo:effect.topAnchor,constant:PanelMetrics.top),
+            layout.bottomAnchor.constraint(equalTo:effect.bottomAnchor,constant:-PanelMetrics.bottom),
             search.heightAnchor.constraint(equalToConstant:PanelMetrics.search),
             bar.heightAnchor.constraint(equalToConstant:PanelMetrics.footer)
         ])
-        preview.heightAnchor.constraint(equalToConstant:PanelMetrics.preview).isActive=true
         let height=listScroll.heightAnchor.constraint(equalToConstant:34)
         height.priority=NSLayoutConstraint.Priority(rawValue:999)
         height.isActive=true
@@ -470,6 +728,10 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
     private func showPopup(nearStatus:Bool) {
         if panel.isVisible {panel.makeKeyAndOrderFront(nil);panel.makeFirstResponder(search);return}
         lastOpenWasStatus=nearStatus
+        hover(nil)
+        previewRevealed=false
+        renderedID=nil
+        preview.showEmpty()
         let mouse=NSEvent.mouseLocation
         let screen=NSScreen.screens.first(where:{$0.frame.contains(mouse)}) ?? NSScreen.main
         if nearStatus, let button=status?.button, let window=button.window, let barScreen=window.screen {
@@ -481,25 +743,70 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         search.stringValue=""
         table.deselectAll(nil)
         filter()
-        NSApp.activate(ignoringOtherApps:true)
+        // A nonactivating panel takes keyboard focus without an asynchronous app activation.
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(search)
     }
     private func resizePopup() {
-        let gaps: CGFloat = preview.isHidden ? 3 : 4
-        let fixed = PanelMetrics.top + PanelMetrics.bottom + PanelMetrics.search + PanelMetrics.footer + 1 + gaps*PanelMetrics.gap
-        let extra: CGFloat = preview.isHidden ? 0 : PanelMetrics.preview
+        let fixed = PanelMetrics.top + PanelMetrics.bottom + PanelMetrics.search + PanelMetrics.footer + 1 + 3*PanelMetrics.gap
         let screen=placement?.screen ?? NSScreen.main?.visibleFrame ?? NSRect(x:0,y:0,width:1024,height:760)
-        let height=PanelMetrics.listHeight(count:rows.count,available:screen.height-24-fixed-extra)
-        listHeight?.constant=height
-        let target=popupFrame(anchor:placement?.anchor ?? NSEvent.mouseLocation,
-                             size:NSSize(width:PanelMetrics.width,height:fixed+height+extra),visible:screen)
-        panel.setFrame(target,display:panel.isVisible)
+        let anchor=placement?.anchor ?? NSEvent.mouseLocation
+        let compact=popupFrame(anchor:anchor,size:NSSize(width:PanelMetrics.width,height:fixed+99),visible:screen)
+        let mode=PanelMetrics.previewLayout(visible:previewPinned || previewRevealed,compact:compact,screen:screen)
+        let side=mode == .left || mode == .right
+        let belowHeight: CGFloat = mode == .below ? min(208,max(72,screen.height*0.27)) : 0
+        let extra = mode == .below ? belowHeight + PanelMetrics.previewGap : 0
+        let available=screen.height-14-fixed-extra
+        let desired=PanelMetrics.listHeight(count:rows.count,available:available)
+        let height=side ? min(available,max(desired,PanelMetrics.previewMinHeight-fixed)) : desired
+        let width=side ? PanelMetrics.expandedWidth : PanelMetrics.width
+        let left=mode == .left ? compact.minX-PanelMetrics.previewWidth-PanelMetrics.previewGap : compact.minX
+        let target=popupFrame(anchor:NSPoint(x:left,y:anchor.y),
+                             size:NSSize(width:width,height:fixed+height+extra),visible:screen)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration=0
+            layout.mode=mode
+            layout.belowHeight=belowHeight
+            preview.isHidden = mode == .hidden
+            listHeight?.constant=height
+            layout.needsLayout=true
+            panel.setFrame(target,display:panel.isVisible)
+            panel.contentView?.layoutSubtreeIfNeeded()
+        }
+    }
+    @objc private func togglePreviewPin() {
+        previewPinned.toggle()
+        if !demo { UserDefaults.standard.set(previewPinned,forKey:"pinPreview") }
+        if !previewPinned {previewRevealed=false;hover(nil)}
+        updatePinButton()
+        updatePreview()
+        resizePopup()
+    }
+    private func updatePinButton() {
+        let title=previewPinned ? "Unpin Preview" : "Pin Preview"
+        pinButton?.image=NSImage(systemSymbolName:previewPinned ? "pin.fill" : "pin",accessibilityDescription:title)
+        pinButton?.toolTip=title
+        pinButton?.setAccessibilityLabel(title)
+    }
+    private func hover(_ index:Int?) {
+        let id=index.flatMap { rows.indices.contains($0) ? rows[$0].id : nil }
+        guard id != hoveredID else{return}
+        hoverTimer?.invalidate()
+        hoveredID=id
+        guard let id,panel.isVisible else{return}
+        hoverTimer=Timer.scheduledTimer(withTimeInterval:PanelMetrics.hoverDelay,repeats:false) { [weak self] _ in
+            guard let self,self.panel.isVisible,self.hoveredID==id,
+                  let row=self.rows.firstIndex(where:{$0.id==id}) else{return}
+            if !self.previewRevealed && !self.previewPinned {self.previewRevealed=true;self.resizePopup()}
+            self.table.selectRowIndexes(IndexSet(integer:row),byExtendingSelection:false)
+            self.renderPreview(id)
+        }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication,hasVisibleWindows flag:Bool) -> Bool { open(); return false }
     private func filter() {
         let query=search.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
         let current = selected()
+        hover(nil)
         rows = query.isEmpty ? all : all.filter {$0.search.range(of:query,options:[.caseInsensitive,.diacriticInsensitive]) != nil}
         table.reloadData()
         if !rows.isEmpty {
@@ -538,6 +845,7 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         }
     }
     func numberOfRows(in tableView:NSTableView)->Int {rows.count}
+    func tableView(_ tableView:NSTableView,rowViewForRow row:Int)->NSTableRowView? { ClipRowView() }
     func tableView(_ t:NSTableView,viewFor column:NSTableColumn?,row:Int)->NSView? {
         let entry=rows[row]
         let imageName=entry.kind == 1 ? "text.alignleft" : "photo"
@@ -553,23 +861,48 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         let hint=NSTextField(labelWithString:row<9 ? "⌘\(row+1)" : "")
         hint.font = .monospacedDigitSystemFont(ofSize:11,weight:.regular)
         hint.textColor = .secondaryLabelColor
-        let stack=NSStackView(views:[icon,label,hint])
+        let flexible=NSView()
+        flexible.setContentHuggingPriority(.init(1),for:.horizontal)
+        let stack=NSStackView(views:[icon,label,flexible,hint])
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.spacing=7
+        stack.distribution = .fill
+        stack.setCustomSpacing(0,after:label)
         stack.edgeInsets=NSEdgeInsets(top:0,left:4,bottom:0,right:6)
         return stack
     }
     func tableViewSelectionDidChange(_ notification:Notification) {updatePreview()}
     private func updatePreview() {
-        guard let row=rows.first(where:{$0.id==selected()}), row.kind != 1 else {
-            selectedImage=nil;preview.image=nil;preview.isHidden=true;resizePopup();return
+        guard previewPinned || previewRevealed else {return}
+        renderPreview(selected())
+    }
+    private func renderPreview(_ id:UInt64?) {
+        guard let id,let row=rows.first(where:{$0.id==id}) else {
+            renderedID=nil;preview.showEmpty();return
         }
-        if selectedImage == row.id {return}
-        selectedImage=row.id;preview.image=nil;preview.isHidden=true
-        engine.preview(row.id) { image in
-            guard self.selectedImage==row.id,let image else{return}
-            self.preview.image=NSImage(cgImage:image,size:.zero);self.preview.isHidden=false;self.resizePopup()
+        guard renderedID != id else{return}
+        renderedID=id
+        if row.kind == 1 {preview.showText(row.search);return}
+        let title=kindTypes.first(where:{$0.0==row.kind}).map {"\($0.2) Preview"} ?? "Image Preview"
+        preview.showEmpty("Loading image…",title:title)
+        engine.preview(id) { [weak self] image in
+            guard let self,self.renderedID==id else{return}
+            self.preview.showImage(image,title:title)
+        }
+    }
+    private func mouseEvent(_ type:NSEvent.EventType,at point:NSPoint) -> NSEvent {
+        NSEvent.mouseEvent(with:type,location:point,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,
+                           windowNumber:panel.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1)!
+    }
+    private func captureSnapshot(_ name:String) {
+        guard test,let root=ProcessInfo.processInfo.environment["VESUVIO_TEST_SNAPSHOTS"],
+              let view=panel.contentView else{return}
+        view.layoutSubtreeIfNeeded()
+        guard let bitmap=view.bitmapImageRepForCachingDisplay(in:view.bounds) else{return}
+        view.cacheDisplay(in:view.bounds,to:bitmap)
+        if let bytes=bitmap.representation(using:.png,properties:[:]) {
+            try? bytes.write(to:URL(fileURLWithPath:root,isDirectory:true).appendingPathComponent(name+".png"))
         }
     }
     private func runTest() {
@@ -599,7 +932,7 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         precondition(rows.count == 1 && rows[0].kind == 1)
         search.stringValue="";filter()
         open()
-        precondition(panel.isVisible && panel.styleMask == .borderless && panel.frame.width <= PanelMetrics.width)
+        precondition(panel.isVisible && panel.styleMask.contains(.nonactivatingPanel) && panel.frame.width <= PanelMetrics.width)
         precondition(PanelMetrics.listHeight(count:0,available:1000) == 99)
         precondition(PanelMetrics.listHeight(count:1,available:1000) == 99)
         precondition(PanelMetrics.listHeight(count:99,available:1000) == 323)
@@ -613,10 +946,70 @@ private class Vesuvio: NSObject, NSApplicationDelegate, NSTableViewDataSource, N
         let single=rows[0].id
         precondition(control(search,textView:NSTextView(),doCommandBy:#selector(NSResponder.moveDown(_:))) && selected() != single)
         precondition(control(search,textView:NSTextView(),doCommandBy:#selector(NSResponder.moveUp(_:))) && selected() == single)
-        engine.preview(rows[0].id){ image in
-            precondition(image?.width==12 && image?.height==8)
-            self.panel.orderOut(nil)
-            print("PASS: status menu, screen-bounded popup, search, keyboard navigation, image preview, and PNG, JPEG, TIFF, HEIC and text round-trips. HTML and concealed clips were skipped; the general clipboard was untouched.")
+        let compact=self.panel.frame
+        hover(1)
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.15) {
+            precondition(self.preview.isHidden)
+            self.hover(nil)
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.5) {
+            precondition(self.preview.isHidden)
+            self.hover(1)
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+1.0) {
+            precondition(!self.preview.isHidden && self.preview.text.string == Engine.sampleText)
+            self.panel.contentView?.layoutSubtreeIfNeeded()
+            precondition(self.preview.scroll.contentSize.width >= 220)
+            precondition(self.preview.scroll.contentSize.height >= 220)
+            precondition(self.preview.frame.height >= 290)
+            precondition(self.preview.text.frame.height > self.preview.scroll.contentSize.height)
+            self.captureSnapshot("text")
+            self.preview.scroll.contentView.scroll(to:NSPoint(x:0,y:130))
+            self.preview.scroll.reflectScrolledClipView(self.preview.scroll.contentView)
+            precondition(self.preview.scroll.contentView.bounds.minY > 0)
+            self.captureSnapshot("text-scrolled")
+            self.togglePreviewPin()
+            self.table.selectRowIndexes(IndexSet(integer:0),byExtendingSelection:false)
+            self.renderPreview(single)
+            self.placement=(NSPoint(x:130,y:650),NSRect(x:0,y:0,width:650,height:700))
+            self.resizePopup()
+            precondition(self.layout.mode == .below && self.panel.frame.width == compact.width)
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+1.25) {
+            precondition(self.preview.image.image?.size == NSSize(width:560,height:360))
+            precondition(self.preview.title.frame.height == 17)
+            precondition(self.panel.frame.width == compact.width)
+            precondition(self.listPane.frame.minX == self.preview.frame.minX &&
+                         self.listPane.frame.width == self.preview.frame.width)
+            self.captureSnapshot("image-narrow")
+            let screen=NSRect(x:0,y:0,width:1440,height:900)
+            self.placement=(NSPoint(x:930,y:800),screen)
+            self.resizePopup()
+            precondition(self.layout.mode == .left && screen.contains(self.panel.frame))
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+1.45) {
+            self.captureSnapshot("image")
+            precondition(self.preview.frame.height >= 290)
+            precondition(abs(self.preview.frame.height-self.listPane.frame.height)<1)
+            self.togglePreviewPin()
+            self.panel.contentView?.layoutSubtreeIfNeeded()
+            self.panel.makeFirstResponder(self.search)
+            let p=self.table.convert(NSPoint(x:60,y:self.table.rect(ofRow:1).midY),to:nil)
+            let down=self.mouseEvent(.leftMouseDown,at:p)
+            let up=self.mouseEvent(.leftMouseUp,at:p)
+            let other=self.table.convert(NSPoint(x:60,y:self.table.rect(ofRow:0).midY),to:nil)
+            self.panel.sendEvent(down)
+            self.panel.sendEvent(self.mouseEvent(.leftMouseUp,at:other))
+            precondition(self.testBoard?.string(forType:.string) == nil && self.panel.isVisible)
+            self.panel.sendEvent(self.mouseEvent(.leftMouseDown,at:p))
+            self.panel.sendEvent(up)
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+1.85) {
+            precondition(self.testBoard?.string(forType:.string) == Engine.sampleText,
+                         "The first click with search focused must copy the clicked row")
+            precondition(!self.panel.isVisible)
+            self.testBoard?.releaseGlobally()
+            print("PASS: first-click copy with search focused, delayed hover, pin toggle, scrollable text, expanded image, screen bounds and narrow-screen layout; private pasteboard only.")
             fflush(stdout);exit(0)
         }
     }

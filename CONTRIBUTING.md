@@ -16,7 +16,7 @@ In a graphical macOS session, run the native self-test with that bundle path:
 "/path/to/Vesuvio.app/Contents/MacOS/Vesuvio" --self-test
 ```
 
-The self-test checks the menu bar popup, search, keyboard navigation, image preview, clipboard format round-trips, and rejection of unsupported or concealed content. It uses synthetic data and a private pasteboard, not the general clipboard. For a manual UI check with sample data and no general clipboard access, use `--demo` instead.
+The self-test checks the menu bar popup, search, keyboard navigation, first-click copying, delayed and pinned previews, narrow-display layout, clipboard format round-trips, and rejection of unsupported or concealed content. It uses synthetic data and a private pasteboard, not the general clipboard. For a manual UI check with sample data and no general clipboard access, use `--demo` instead.
 
 For changes to clipboard behavior, also test copying plain text and a non-sensitive image from another app and pasting them back. The native self-test does not exercise the global hotkey, macOS permission prompts, or the source app's pasteboard behavior.
 
