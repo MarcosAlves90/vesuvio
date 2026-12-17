@@ -1,20 +1,49 @@
 # Vesuvio
 
-A local clipboard history manager for macOS. Its Rust core limits, deduplicates, and serializes clipboard history. A native Swift/AppKit interface provides the menu bar popup, search, and keyboard controls. Vesuvio uses no third-party libraries and does not render HTML.
+Vesuvio is a macOS menu bar app for retrieving recently copied text and images. Open the history, search for an item, and copy it back to the clipboard without leaving your workflow. History stays in memory unless you choose to save it on your Mac.
 
-## Use Vesuvio
+## Quick start
 
-- Open **Vesuvio.app**, then copy text or an image. Vesuvio does not collect whatever was already on the clipboard when it started.
-- Open the history from the clipboard icon in the menu bar or press **Control + Option + Command + V**. Search by text or image format, use the arrow keys to navigate, and press Return, click an item, or use Command + 1–9 to copy it. Paste in the destination app as usual. The popup closes when it loses focus or you press Escape. Open options from the ellipsis button or by right-clicking the menu bar icon.
-- Copied PNG, JPEG, TIFF, and HEIC images retain their original bytes. The preview shows a downscaled first frame. A link, a file selected in Finder, or an HTML image reference is not treated as image data.
-- History stays in memory by default, up to 100 items and 48 MiB. Vesuvio skips clipboard items marked as concealed or transient, but does not detect all sensitive text. Use **Pause Capture** to stop collecting new items.
-- To keep history across sessions, enable **Save History on This Mac**. The file is restricted to the current user, but Vesuvio does not encrypt it. Turning this setting off stops future saves without deleting the existing file.
-- Vesuvio does not change Maccy or import its history. It does not start automatically at login.
+**Requirements:** macOS 14 or later, a current stable Rust toolchain with Cargo, and Apple's Command Line Tools or Xcode.
 
-## Build and test
+Build from a local checkout:
 
-Run `./build.sh` on a Mac with Rust and the Apple Command Line Tools. The script builds a locally signed app without notarizing or distributing it. In a graphical session, run `Vesuvio.app/Contents/MacOS/Vesuvio --self-test` from the build output to test the popup, search, image preview, and round-trips on a private test pasteboard. The `--demo` option uses sample content and does not access the general clipboard.
+```sh
+./build.sh
+```
 
-## Contributing
+The script runs the Rust tests, builds the native app, and prints the path to `Vesuvio.app` on its last line. Move the whole app bundle to your Applications folder before opening it; the build output is temporary. The bundle is ad hoc signed for local use, not notarized for distribution.
 
-Sign every Git commit with a signing key registered to your GitHub account. Use your personal GitHub identity in this repository.
+Open the app, then copy some text or an image to start a history. Vesuvio does not import the clipboard item that was present at launch. It runs in the menu bar and does not start at login automatically.
+
+## Use the clipboard history
+
+| Action | Control |
+| --- | --- |
+| Open the history | Click the menu bar icon or press **Control + Option + Command + V** |
+| Filter | Type part of the text or an image format such as `PNG` |
+| Navigate results | Press **Up Arrow** or **Down Arrow** |
+| Copy a result | Click it, press **Return** on the selected row, or press **Command + 1–9** |
+| Close the panel | Press **Escape** or click outside |
+| Open settings | Click the ellipsis in the panel or right-click the menu bar icon |
+
+Copying a result puts it back on the clipboard. Paste it in the destination app as usual; Vesuvio does not send keystrokes to other apps.
+
+Vesuvio captures plain text and directly copied **PNG, JPEG, TIFF, and HEIC** images. Image previews are downscaled, but copying an image back restores its original bytes. Vesuvio does not open files or fetch image URLs. If an app provides both rich text and a plain-text representation, Vesuvio can save the plain text, not the formatting. It handles only the first item in a multi-item clipboard.
+
+## Privacy and history
+
+- **Memory by default.** History is limited to 100 items and 48 MiB of clipboard data. Text entries are limited to 64 KiB and images to 12 MiB. Image dimensions are also capped.
+- **Persistence is opt-in.** **Save History on This Mac** stores history in `~/Library/Application Support/Vesuvio/history.v1`. The file has user-only permissions but is not encrypted by Vesuvio. Turning the setting off stops future saves without deleting the existing file.
+- **Pause when copying sensitive material.** Vesuvio skips known concealed or transient pasteboard types, but ordinary clipboard text may contain passwords or other secrets. Pausing does not erase earlier entries.
+- **No account or sync.** Vesuvio does not transmit your history and does not import another clipboard manager’s saved history.
+
+## Troubleshooting
+
+- **History is empty:** Make sure **Pause Capture** is off, then copy new plain text or an image. Copying a file in Finder is not the same as copying its image data.
+- **The keyboard shortcut does not open the panel:** Try the menu bar icon. Another app may already be using the shortcut.
+- **Saved history did not appear after re-enabling persistence:** If a saved file already exists, Vesuvio preserves it. Quit and reopen Vesuvio to load it.
+
+## Development
+
+See [Contributing](CONTRIBUTING.md) for build checks and commit signing, and [Architecture](docs/architecture.md) for the Swift/Rust boundary and history storage.
