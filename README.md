@@ -1,26 +1,28 @@
-<img src="assets/vesuvio.svg" width="112" height="112" alt="Vesuvio volcano icon" />
-
 # Vesuvio
 
-Vesuvio is a macOS menu bar app for retrieving recently copied text and images. Open the history, search for an item, and copy it back to the clipboard without leaving your workflow. History stays in memory unless you choose to save it on your Mac.
+<img src="assets/vesuvio.svg" width="112" height="112" alt="Vesuvio erupting volcano icon">
+
+Vesuvio makes recently copied text and images searchable from the macOS menu bar. Preview an item and put it back on the clipboard without leaving your workflow.
 
 ![Illustrated Vesuvio demo: open clipboard history, search for a PNG, preview the image, and copy it again to paste it.](assets/vesuvio-demo.gif)
 
-## Quick start
+- **Find what you copied:** filter clipboard history by plain text or image format.
+- **Preview before copying:** view full text or a larger image, and pin the preview when you need it.
+- **Copy it again:** restore the selected item to the clipboard and paste it in the destination app as usual.
 
-**Requirements:** macOS 14 or later, a current stable Rust toolchain with Cargo, and Apple's Command Line Tools or Xcode.
+## Install
 
-Build from a local checkout:
+Download the [Apple Silicon release and SHA-256 checksum](https://github.com/MarcosAlves90/vesuvio/releases), or build from a local checkout on macOS 14 or later with stable Rust and Apple’s Command Line Tools:
 
 ```sh
 ./build.sh
 ```
 
-The script runs the Rust tests, builds the native app, and prints the path to `Vesuvio.app` on its last line. Move the whole app bundle to your Applications folder before opening it; the build output is temporary. The bundle is ad hoc signed for local use, not notarized for distribution.
+The script runs the Rust tests, builds the native app, and prints the path to `Vesuvio.app`. Move the whole bundle to Applications before opening it. The distributed and local builds are ad hoc signed, not Apple-notarized.
 
-Open the app, then copy some text or an image to start a history. Vesuvio does not import the clipboard item that was present at launch. It runs in the menu bar and does not start at login automatically.
+Open Vesuvio, then copy some text or an image. It runs in the menu bar, does not import the clipboard item that was present at launch, and does not start at login automatically.
 
-## Use the clipboard history
+## Use
 
 | Action | Control |
 | --- | --- |
@@ -37,7 +39,7 @@ The preview appears beside the list when there is room, or below it on narrower 
 
 Vesuvio captures plain text and directly copied **PNG, JPEG, TIFF, and HEIC** images. Image previews are downscaled, but copying an image back restores its original bytes. Vesuvio does not open files or fetch image URLs. If an app provides both rich text and a plain-text representation, Vesuvio can save the plain text, not the formatting. It handles only the first item in a multi-item clipboard.
 
-## Privacy and history
+## Privacy
 
 - **Memory by default.** History is limited to 100 items and 48 MiB of clipboard data. Text entries are limited to 64 KiB and images to 12 MiB. Image dimensions are also capped.
 - **Persistence is opt-in.** **Save History on This Mac** stores history in `~/Library/Application Support/Vesuvio/history.v1`. The file has user-only permissions but is not encrypted by Vesuvio. Turning the setting off stops future saves without deleting the existing file.
@@ -52,4 +54,8 @@ Vesuvio captures plain text and directly copied **PNG, JPEG, TIFF, and HEIC** im
 
 ## Development
 
-See [Contributing](CONTRIBUTING.md) for build checks and commit signing, and [Architecture](docs/architecture.md) for the Swift/Rust boundary and history storage.
+Built with Rust and native macOS UI in Swift and AppKit. See [Contributing](CONTRIBUTING.md) for build checks and commit signing, and [Architecture](docs/architecture.md) for the Swift/Rust boundary and history storage.
+
+## Related tools
+
+[Monteblanc](https://github.com/MarcosAlves90/monteblanc) turns local dictation into text and can optionally rewrite it before you paste.
