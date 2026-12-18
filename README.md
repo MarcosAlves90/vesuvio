@@ -56,6 +56,8 @@ Vesuvio captures plain text and directly copied **PNG, JPEG, TIFF, and HEIC** im
 
 Built with Rust and native macOS UI in Swift and AppKit. See [Contributing](CONTRIBUTING.md) for build checks and commit signing, and [Architecture](docs/architecture.md) for the Swift/Rust boundary and history storage.
 
+Vesuvio is licensed under the [MIT License](LICENSE).
+
 ## Related tools
 
 [Monteblanc](https://github.com/MarcosAlves90/monteblanc) turns local dictation into text and can optionally rewrite it before you paste.
