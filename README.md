@@ -4,6 +4,8 @@
 
 Vesuvio is a macOS menu bar app for retrieving recently copied text and images. Open the history, search for an item, and copy it back to the clipboard without leaving your workflow. History stays in memory unless you choose to save it on your Mac.
 
+![Illustrated Vesuvio demo: open clipboard history, search for a PNG, preview the image, and copy it again to paste it.](assets/vesuvio-demo.gif)
+
 ## Quick start
 
 **Requirements:** macOS 14 or later, a current stable Rust toolchain with Cargo, and Apple's Command Line Tools or Xcode.
